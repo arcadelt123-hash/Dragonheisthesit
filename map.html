@@ -1171,6 +1171,43 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         }
     });
 
+    // 큰 지도 그림: 작은 미리보기를 먼저 띄우고, 원본을 다 받으면 같은 화면 그대로 바꿔 끼워요 (드라이브 그림만)
+    let mapSwapR = 0;
+    function mapPreviewUrl(u) {
+        u = String(u || '');
+        let m = /^(https:\/\/drive\.google\.com\/thumbnail\?id=[\w-]+)&sz=w(\d+)$/.exec(u);
+        if (m && Number(m[2]) > 2000) return m[1] + '&sz=w1600';
+        m = /^(https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+)=w(\d+)$/.exec(u);
+        if (m && Number(m[2]) > 2000) return m[1] + '=w1600';
+        return '';
+    }
+    function mapProgLoad(url) {
+        const pv = mapPreviewUrl(url);
+        mapImage.dataset.full = url; mapSwapR = 0;
+        if (!pv) { mapImage.src = url; return; }
+        mapImage.src = pv;
+        const big = new Image();
+        big.onload = () => {
+            if (mapImage.dataset.full !== url) return;
+            const go = () => {
+                if (mapImage.dataset.full !== url) return;
+                if (!(mapImage.complete && mapImage.naturalWidth)) { setTimeout(go, 200); return; }
+                mapSwapR = mapImage.naturalWidth / big.naturalWidth; mapImage.src = url;
+            };
+            (big.decode ? big.decode().catch(() => {}) : Promise.resolve()).then(go);
+        };
+        big.src = url;
+    }
+    mapImage.addEventListener('load', () => {
+        if (mapSwapR && !needsCentering) { scale *= mapSwapR; updateTransform(); }
+        mapSwapR = 0;
+    });
+    function mapMinScale() {
+        const r = mapContainer.getBoundingClientRect(), w = mapImage.naturalWidth || mapImage.width, h = mapImage.naturalHeight || mapImage.height;
+        if (!(w > 0 && h > 0)) return 0.2;
+        return Math.min(0.2, Math.min(r.width / w, r.height / h) * 0.8);
+    }
+
     function centerMap() {
         const containerRect = mapContainer.getBoundingClientRect();
         const imgWidth = mapImage.naturalWidth || mapImage.width;
@@ -1180,7 +1217,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
             const scaleX = (containerRect.width * 0.9) / imgWidth;
             const scaleY = (containerRect.height * 0.9) / imgHeight;
             scale = Math.min(scaleX, scaleY, 1);
-            scale = Math.max(scale, 0.2);
+            scale = Math.max(scale, mapMinScale());
 
             pointX = (containerRect.width - imgWidth * scale) / 2;
             pointY = (containerRect.height - imgHeight * scale) / 2;
@@ -2125,7 +2162,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         } else {
             scale /= zoomFactor;
         }
-        scale = Math.max(0.2, Math.min(scale, 15));
+        scale = Math.max(mapMinScale(), Math.min(scale, 15));
 
         pointX = mouseX - (mouseX - pointX) * (scale / oldScale);
         pointY = mouseY - (mouseY - pointY) * (scale / oldScale);
@@ -2480,8 +2517,8 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         const currentMap = (appData.maps || []).find(m => m.id === appData.currentMapId);
 
         if (currentMap && currentMap.url) {
-            if (mapImage.src !== currentMap.url) {
-                mapImage.src = currentMap.url;
+            if ((mapImage.dataset.full || mapImage.src) !== currentMap.url) {
+                mapProgLoad(currentMap.url);
             } else if (needsCentering) {
                 centerMap();
                 needsCentering = false;
@@ -3065,7 +3102,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
     }
     function zoomBy(f) {
       const r = mapContainer.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2, old = scale;
-      scale = Math.max(0.2, Math.min(scale * f, 15));
+      scale = Math.max(mapMinScale(), Math.min(scale * f, 15));
       pointX = cx - (cx - pointX) * (scale / old);
       pointY = cy - (cy - pointY) * (scale / old);
       updateTransform();

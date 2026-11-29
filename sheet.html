@@ -792,7 +792,27 @@
     .ie-row input[type=text], .ie-row select { flex: 1; }
     .ie-name { font-weight: 800; } .ie-qty { display: flex; align-items: center; gap: 4px; font-size: 12px; } .ie-qty input { width: 64px; }
     .dpiv-box.ie textarea { resize: vertical; width: 100%; }
-    </style></head>
+    </style><script>/* 2026-11-29: 브라우저 기본 창 대신 화면 안 양피지 창 (확인·입력·알림) */
+(function () { if (window.jAsk) return; var E = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var st = document.createElement('style'); st.textContent = "#jask{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(30,18,4,.28)}.jask-b{min-width:260px;max-width:min(420px,92vw);background:#fbf3df;color:#3b2a14;border:2px solid #b8893a;border-radius:10px;box-shadow:0 10px 30px rgba(40,20,0,.35);padding:14px 16px 12px;font:14px/1.5 'Gowun Batang','Noto Serif KR',serif}.jask-m{white-space:pre-line;margin-bottom:10px}.jask-f{display:flex;flex-direction:column;gap:2px;margin-bottom:8px;font-size:12px;color:#6b5330}.jask-f input{font:14px sans-serif;padding:5px 8px;border:1px solid #c9bb98;border-radius:6px;background:#fffaf0;color:#3b2a14}.jask-r{display:flex;justify-content:flex-end;gap:8px}.jask-r button{font:600 13px sans-serif;padding:5px 14px;border-radius:6px;cursor:pointer;border:1px solid #b8893a}.jask-x{background:transparent;color:#6b5330}.jask-o{background:#8a5a00;color:#fff8e6}";
+  (document.head || document.documentElement).appendChild(st);
+  window.jAsk = function (msg, opt) { opt = opt || {}; return new Promise(function (res) {
+    var old = document.getElementById('jask'); if (old && old._done) old._done();
+    var ov = document.createElement('div'); ov.id = 'jask'; var F = opt.fields || [];
+    ov.innerHTML = '<div class="jask-b" role="dialog" aria-modal="true">' + (msg ? '<div class="jask-m">' + E(msg) + '</div>' : '') + F.map(function (f, i) { return '<label class="jask-f">' + (f.l ? '<span>' + E(f.l) + '</span>' : '') + '<input ' + (f.pw ? 'type="password"' : 'type="text"') + ' value="' + E(f.v) + '"></label>'; }).join('') + '<div class="jask-r">' + (opt.alert ? '' : '<button type="button" class="jask-x">' + E(opt.no || '취소') + '</button>') + '<button type="button" class="jask-o">' + E(opt.ok || '확인') + '</button></div></div>';
+    var fin = false, done = function (v) { if (fin) return; fin = true; ov.remove(); document.removeEventListener('keydown', key, true); res(v); };
+    var ok = function () { done(F.length ? [].map.call(ov.querySelectorAll('input'), function (x) { return x.value; }) : true); }, no = function () { done(F.length ? null : false); };
+    var key = function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); no(); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); ok(); } };
+    ov._done = no; document.addEventListener('keydown', key, true);
+    ov.addEventListener('pointerdown', function (e) { if (e.target === ov) no(); });
+    ov.querySelector('.jask-o').onclick = ok; var x = ov.querySelector('.jask-x'); if (x) x.onclick = no;
+    document.body.appendChild(ov); var inp = ov.querySelector('input'); if (inp) { inp.focus(); try { inp.select(); } catch (e) {} } else ov.querySelector('.jask-o').focus();
+  }); };
+  window.jConfirm = function (m, okTxt) { return window.jAsk(m, { ok: okTxt }); };
+  window.jPrompt = function (m, d) { return window.jAsk(m, { fields: [{ v: d }] }).then(function (v) { return v ? v[0] : null; }); };
+  window.jAlert = function (m) { return window.jAsk(String(m), { alert: 1 }); };
+})();</script>
+</head>
 <body class="min-h-screen flex flex-col">
 
   <!-- 사이트 전체 배경 이미지 레이어 -->
@@ -3737,8 +3757,8 @@ function dpLedEdit(i, el) {
     function dpToggleSettings(id) {
       dpEl('dp-' + id).querySelector('.dp-settings').classList.toggle('hidden');
     }
-    function dpDeleteBox(id) {
-      if (!confirm('이 박스와 안의 내용을 삭제할까요?')) return;
+    async function dpDeleteBox(id) {
+      if (!(await jConfirm('이 박스와 안의 내용을 삭제할까요?'))) return;
       const d = dpData();
       if (DP_BUILTIN[id]) { d.hidden[id] = true; d.order = d.order.filter(x => x !== id); dpRenderAll(); dpTouch(); return; }
       d.customBoxes = d.customBoxes.filter(b => b.id !== id);
@@ -3868,8 +3888,8 @@ function dpLedEdit(i, el) {
       btn.parentElement.querySelector('[data-val]').value = r.value;
       dpTouch();
     }
-    function dpImgUrl(id) {
-      const v = prompt('이미지 주소(URL)를 붙여넣으세요.');
+    async function dpImgUrl(id) {
+      const v = (await jPrompt('이미지 주소(URL)를 붙여넣으세요.'));
       if (!v || !v.trim()) return;
       dpCust(id).rows.push({ img: v.trim(), caption: '' });
       dpRenderCustom(id); dpTouch();
@@ -4114,16 +4134,16 @@ function dpLedEdit(i, el) {
     }
 
     function dpSetInvFilter(v) { dpInvFilter = v === '' ? '' : dpData().itemCats[v]; dpRenderItems(); }
-    function dpAddCat() {
+    async function dpAddCat() {
       const d = dpData();
-      const v = (prompt('새 분류 이름을 입력하세요. (예: 마법 물품)') || '').trim();
+      const v = ((await jPrompt('새 분류 이름을 입력하세요. (예: 마법 물품)')) || '').trim();
       if (!v || d.itemCats.includes(v)) return;
       d.itemCats.push(v);
       dpRenderItems(); dpTouch();
     }
-    function dpRemoveCat(ci) {
+    async function dpRemoveCat(ci) {
       const d = dpData(), c = d.itemCats[ci];
-      if (!confirm(`'${c}' 분류를 삭제할까요? 해당 아이템은 분류 없음으로 바뀝니다.`)) return;
+      if (!(await jConfirm(`'${c}' 분류를 삭제할까요? 해당 아이템은 분류 없음으로 바뀝니다.`))) return;
       d.items.forEach(it => { if (it.cat === c) it.cat = ''; });
       d.itemCats.splice(ci, 1);
       if (dpInvFilter === c) dpInvFilter = '';
@@ -4136,9 +4156,9 @@ function dpLedEdit(i, el) {
     }
     function dpSetBagName(id, v) { dpData().bags.find(b => b.id === id).name = v; dpTouch(); }
     function dpToggleBag(id) { const b = dpData().bags.find(x => x.id === id); b.open = b.open === false; dpRenderItems(); dpTouch(); }
-    function dpRemoveBag(id) {
+    async function dpRemoveBag(id) {
       const d = dpData(), b = d.bags.find(x => x.id === id);
-      if (!confirm(`'${b.name}' 가방을 삭제할까요? 안의 아이템은 가방 밖으로 이동합니다.`)) return;
+      if (!(await jConfirm(`'${b.name}' 가방을 삭제할까요? 안의 아이템은 가방 밖으로 이동합니다.`))) return;
       d.items.forEach(it => { if (it.bag === id) it.bag = ''; });
       d.bags = d.bags.filter(x => x.id !== id);
       dpRenderItems(); dpTouch();
@@ -4146,9 +4166,9 @@ function dpLedEdit(i, el) {
     function dpSetItemBag(i, v) { dpData().items[i].bag = v; dpRenderItems(); dpTouch(); }
     function dpSetItemCat(i, v) { dpData().items[i].cat = v; dpRenderItems(); dpTouch(); }
     function dpSetItemImgUrl(i, v) { dpData().items[i].img = (v || '').trim(); dpRenderItems(); dpTouch(); }
-    function dpItemImgUrl(i) {
+    async function dpItemImgUrl(i) {
       const cur = dpData().items[i].img || '';
-      const v = prompt('이미지 주소(URL)를 붙여넣으세요. 비우면 이미지가 삭제됩니다.', /^data:/i.test(cur) ? '' : cur);
+      const v = (await jPrompt('이미지 주소(URL)를 붙여넣으세요. 비우면 이미지가 삭제됩니다.', /^data:/i.test(cur) ? '' : cur));
       if (v === null) return;
       dpData().items[i].img = v.trim();
       dpRenderItems(); dpTouch();
@@ -4342,7 +4362,7 @@ function dpLedEdit(i, el) {
         </div>`).join('') || `<div class="md:col-span-2">${DP_EMPTY(q ? '검색 결과가 없어요' : '첫 기록을 남겨 보세요')}</div>`;
     }
     function dpAddJournal() { dpData().journal.unshift({ date: dpToday(), title: '', text: '' }); dpJournalQuery = ''; dpRenderJournal(); dpTouch(); }
-    function dpRemoveJournal(i) { if (confirm('이 기록을 삭제할까요?')) { dpData().journal.splice(i, 1); dpRenderJournalList(); dpTouch(); } }
+    async function dpRemoveJournal(i) { if ((await jConfirm('이 기록을 삭제할까요?'))) { dpData().journal.splice(i, 1); dpRenderJournalList(); dpTouch(); } }
     function dpSetJournal(i, f, v) { dpData().journal[i][f] = v; dpTouch(); }
   </script>
 <script>
@@ -4686,7 +4706,7 @@ function decoPanel(){
 window.decoSet=function(k,v){var p=pc();if(!p)return;dc(p)[k]=v;if(k==='tex'&&v==='custom'){}decoApply();save();};
 window.decoSt=function(k,v){var p=pc();if(!p)return;var s=dc(p).st.find(function(x){return x.id===selId;});if(!s)return;s[k]=v;decoApply();save();};
 window.decoStDel=function(){var p=pc();if(!p)return;var d=dc(p);d.st=d.st.filter(function(x){return x.id!==selId;});selId=null;decoApply();save();};
-window.decoReset=function(){var p=pc();if(!p)return;if(!confirm('이 시트의 배경·테두리·텍스처·스티커를 모두 지울까요?'))return;p.deco={};selId=null;decoApply();save();};
+window.decoReset=async function(){var p=pc();if(!p)return;if(!(await jConfirm('이 시트의 배경·테두리·텍스처·스티커를 모두 지울까요?')))return;p.deco={};selId=null;decoApply();save();};
 function shrink(file,max,cb){var u=URL.createObjectURL(file),im=new Image();im.onload=function(){var r=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*r));c.height=Math.max(1,Math.round(im.height*r));c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);var o=c.toDataURL('image/webp',.88);if(o.indexOf('data:image/webp')!==0)o=c.toDataURL('image/png');cb(o);};im.onerror=function(){URL.revokeObjectURL(u);};im.src=u;}
 function addSt(src){var p=pc();if(!p)return;var d=dc(p),id='st'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);d.st.push({id:id,src:src,x:50,y:50,w:22,r:0,o:100,f:true});selId=id;decoApply();save();}
 window.decoPickSt=function(inp){[].slice.call(inp.files).forEach(function(f){shrink(f,640,addSt);});inp.value='';};
@@ -4933,7 +4953,7 @@ try { setTimeout(function () { try { syncCustomizerValues(); } catch (e) {} try 
       ov.querySelectorAll('.ic button').forEach(x => { x.onclick = () => { b.icon = x.dataset.p; b.name = ov.querySelector('#bm-n').value; draw(); }; });
       ov.querySelector('#bm-up').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; nsDown(f, 160, u => { b.icon = u; b.name = ov.querySelector('#bm-n').value; draw(); }); }; inp.click(); };
       ov.querySelector('#bm-ok').onclick = () => { b.name = ov.querySelector('#bm-n').value.trim() || '가방'; ov.remove(); rerender(); };
-      ov.querySelector('#bm-del').onclick = () => { if (!confirm(`'${b.name}' 가방을 삭제할까요? 안의 아이템은 가방 밖으로 나와요.`)) return; d.items.forEach(x => { if (x.bag === b.id) x.bag = ''; }); d.bags = d.bags.filter(x => x.id !== b.id); if (bagView === b.id) bagView = ''; ov.remove(); rerender(); };
+      ov.querySelector('#bm-del').onclick = async () => { if (!(await jConfirm(`'${b.name}' 가방을 삭제할까요? 안의 아이템은 가방 밖으로 나와요.`))) return; d.items.forEach(x => { if (x.bag === b.id) x.bag = ''; }); d.bags = d.bags.filter(x => x.id !== b.id); if (bagView === b.id) bagView = ''; ov.remove(); rerender(); };
     };
     draw(); document.body.appendChild(ov); setTimeout(() => { const i = ov.querySelector('#bm-n'); if (i) { i.focus(); i.select(); } }, 30);
   };
@@ -5013,10 +5033,10 @@ try { setTimeout(function () { try { syncCustomizerValues(); } catch (e) {} try 
       pop.innerHTML = `<h5>시트 보기 모드</h5><div class="md"><button type="button" data-a="m0" class="${bg3 ? '' : 'on'}">기본 시트</button><button type="button" data-a="m1" class="${bg3 ? 'on' : ''}">한 눈에 보기</button></div>${bg3 ? `<h5 style="margin-top:10px">장비 칸</h5><div class="md"><button type="button" data-a="in" class="${pc.bg3Out ? '' : 'on'}">그림 안</button><button type="button" data-a="out" class="${pc.bg3Out ? 'on' : ''}">그림 밖</button></div>` : ''}<h5 style="margin-top:10px">일러스트 크기</h5>${row('artScale', '크기', 20, 300, sc, '%')}<h5 style="margin-top:10px">이미지 바꾸기</h5><div class="tos">${ck('b', '기본 시트')}${ck('g', '한 눈에 보기')}${ck('c', '카드 일러스트')}</div><div class="md"><button type="button" data-a="file">파일 올리기</button><button type="button" data-a="url">주소 붙여넣기</button></div><div class="ar"><button type="button" data-a="reset">원래대로</button><button type="button" data-a="x">닫기</button></div>`;
       pop.addEventListener('change', e => { const c = e.target.closest('input[data-to]'); if (c) artTo[c.dataset.to] = c.checked; });
       pop.addEventListener('input', e => { const r = e.target.closest('input[data-k]'); if (!r) return; const k = r.dataset.k; if (bg3) art3Of(pc).scale = Number(r.value); else pc[k] = Number(r.value); r.nextElementSibling.textContent = r.value + (k === 'artScale' ? '%' : 'px'); apply(pc); save(); });
-      pop.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'x') { close(); return; } if (b.dataset.a === 'm0' || b.dataset.a === 'm1') { close(); try { bg3Set(b.dataset.a === 'm1'); } catch (x) {} return; }
+      pop.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'x') { close(); return; } if (b.dataset.a === 'm0' || b.dataset.a === 'm1') { close(); try { bg3Set(b.dataset.a === 'm1'); } catch (x) {} return; }
         if (b.dataset.a === 'in' || b.dataset.a === 'out') { pc.bg3Out = b.dataset.a === 'out'; close(); try { saveRoster(); } catch (x) {} renderCurrentSheet(); return; }
         if (b.dataset.a === 'file' || b.dataset.a === 'url') { const to = Object.assign({}, artTo); if (!to.b && !to.g && !to.c) { showToast('적용할 곳을 하나 이상 골라 주세요'); return; } close();
-          if (b.dataset.a === 'url') { const u = (prompt('이미지 주소(URL)를 붙여 넣으세요') || '').trim(); if (u) artApplyTo(pc, u, to); return; }
+          if (b.dataset.a === 'url') { const u = ((await jPrompt('이미지 주소(URL)를 붙여 넣으세요')) || '').trim(); if (u) artApplyTo(pc, u, to); return; }
           const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.onchange = async () => { const f = fi.files && fi.files[0]; if (!f) return; try { artApplyTo(pc, await resizeImageFile(f, 1400, 'image/png', 0.9), to); showToast('이미지를 바꿨어요'); } catch (x) { showToast('이미지를 읽지 못했어요'); } }; fi.click(); return; }
         if (bg3) { const a = art3Of(pc); a.scale = 100; a.x = 0; a.y = 0; pop.querySelectorAll('input[data-k]').forEach(r => { r.value = 100; r.nextElementSibling.textContent = '100%'; }); apply(pc); save(); return; }
         pc.artScale = 100; pc.artX = 0; pc.artY = 0; pop.querySelectorAll('input[data-k]').forEach(r => { r.value = pc[r.dataset.k]; r.nextElementSibling.textContent = r.value + (r.dataset.k === 'artScale' ? '%' : 'px'); }); apply(pc); save(); });

@@ -519,6 +519,26 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
 .pin-title-area .btn-ico{padding:0 2px!important}.pin-title-area .btn-ico .bi{width:18px;height:18px}
 .pin-card.dk,.pin-card.dk .pin-desc,.pin-card.dk .pin-card-top,.map-popup.dk,.map-popup.dk h4,.map-popup.dk p{color:#f3e8c8!important}
 </style>
+<script>/* 2026-11-29: 브라우저 기본 창 대신 화면 안 양피지 창 (확인·입력·알림) */
+(function () { if (window.jAsk) return; var E = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var st = document.createElement('style'); st.textContent = "#jask{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(30,18,4,.28)}.jask-b{min-width:260px;max-width:min(420px,92vw);background:#fbf3df;color:#3b2a14;border:2px solid #b8893a;border-radius:10px;box-shadow:0 10px 30px rgba(40,20,0,.35);padding:14px 16px 12px;font:14px/1.5 'Gowun Batang','Noto Serif KR',serif}.jask-m{white-space:pre-line;margin-bottom:10px}.jask-f{display:flex;flex-direction:column;gap:2px;margin-bottom:8px;font-size:12px;color:#6b5330}.jask-f input{font:14px sans-serif;padding:5px 8px;border:1px solid #c9bb98;border-radius:6px;background:#fffaf0;color:#3b2a14}.jask-r{display:flex;justify-content:flex-end;gap:8px}.jask-r button{font:600 13px sans-serif;padding:5px 14px;border-radius:6px;cursor:pointer;border:1px solid #b8893a}.jask-x{background:transparent;color:#6b5330}.jask-o{background:#8a5a00;color:#fff8e6}";
+  (document.head || document.documentElement).appendChild(st);
+  window.jAsk = function (msg, opt) { opt = opt || {}; return new Promise(function (res) {
+    var old = document.getElementById('jask'); if (old && old._done) old._done();
+    var ov = document.createElement('div'); ov.id = 'jask'; var F = opt.fields || [];
+    ov.innerHTML = '<div class="jask-b" role="dialog" aria-modal="true">' + (msg ? '<div class="jask-m">' + E(msg) + '</div>' : '') + F.map(function (f, i) { return '<label class="jask-f">' + (f.l ? '<span>' + E(f.l) + '</span>' : '') + '<input ' + (f.pw ? 'type="password"' : 'type="text"') + ' value="' + E(f.v) + '"></label>'; }).join('') + '<div class="jask-r">' + (opt.alert ? '' : '<button type="button" class="jask-x">' + E(opt.no || '취소') + '</button>') + '<button type="button" class="jask-o">' + E(opt.ok || '확인') + '</button></div></div>';
+    var fin = false, done = function (v) { if (fin) return; fin = true; ov.remove(); document.removeEventListener('keydown', key, true); res(v); };
+    var ok = function () { done(F.length ? [].map.call(ov.querySelectorAll('input'), function (x) { return x.value; }) : true); }, no = function () { done(F.length ? null : false); };
+    var key = function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); no(); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); ok(); } };
+    ov._done = no; document.addEventListener('keydown', key, true);
+    ov.addEventListener('pointerdown', function (e) { if (e.target === ov) no(); });
+    ov.querySelector('.jask-o').onclick = ok; var x = ov.querySelector('.jask-x'); if (x) x.onclick = no;
+    document.body.appendChild(ov); var inp = ov.querySelector('input'); if (inp) { inp.focus(); try { inp.select(); } catch (e) {} } else ov.querySelector('.jask-o').focus();
+  }); };
+  window.jConfirm = function (m, okTxt) { return window.jAsk(m, { ok: okTxt }); };
+  window.jPrompt = function (m, d) { return window.jAsk(m, { fields: [{ v: d }] }).then(function (v) { return v ? v[0] : null; }); };
+  window.jAlert = function (m) { return window.jAsk(String(m), { alert: 1 }); };
+})();</script>
 </head>
 <body>
 <div id="toast"></div>
@@ -1275,8 +1295,8 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         }
     };
 
-    window.deleteFolder = function(folderId) {
-        if (confirm('폴더를 삭제하시겠습니까? (안에 있던 핀들은 루트로 이동합니다)')) {
+    window.deleteFolder = async function(folderId) {
+        if ((await jConfirm('폴더를 삭제하시겠습니까? (안에 있던 핀들은 루트로 이동합니다)'))) {
             window.__fdel = true;
             if (activeFolderId === folderId) {
                 clearRegionHighlight();
@@ -1409,7 +1429,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         mapListContainer.appendChild(row);
     });
 
-    saveMapManagerBtn.addEventListener('click', () => {
+    saveMapManagerBtn.addEventListener('click', async () => {
         const rows = mapListContainer.querySelectorAll('div');
         const newMaps = [];
         rows.forEach(r => {
@@ -1424,7 +1444,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
 
         const keepIds = new Set(newMaps.map(m => m.id));
         const lostPins = (appData.pins || []).filter(p => !keepIds.has(p.mapId)).length;
-        if (lostPins && !confirm(`삭제되는 지도에 속한 핀 ${lostPins}개도 함께 삭제됩니다. 계속할까요?`)) return;
+        if (lostPins && !(await jConfirm(`삭제되는 지도에 속한 핀 ${lostPins}개도 함께 삭제됩니다. 계속할까요?`))) return;
         appData.pins = (appData.pins || []).filter(p => keepIds.has(p.mapId));
         appData.folders = (appData.folders || []).filter(f => keepIds.has(f.mapId));
         appData.pins.forEach(p => { if (p.subMapId && !keepIds.has(p.subMapId)) p.subMapId = ""; });
@@ -2903,9 +2923,9 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
     // 3차: 핀은 바로 지우지 않고 '핀 휴지통'으로 옮겨요. 완전 삭제·되돌리기는 GM이 휴지통에서 해요.
     function pinGM() { try { return !!(parent.__isGM && parent.__isGM()); } catch (e) { return false; } }
     function pinTrashList() { appData.pinTrash = Array.isArray(appData.pinTrash) ? appData.pinTrash : []; return appData.pinTrash; }
-    function deletePinById(id) {
+    async function deletePinById(id) {
         const gm = pinGM();
-        if (!confirm(gm ? "이 핀을 핀 휴지통으로 옮길까요?\n(휴지통에서 되돌리거나 완전히 지울 수 있어요)" : "이 핀을 휴지통으로 옮길까요?\n완전 삭제는 GM이 확인한 뒤에 이루어져요.")) return false;
+        if (!(await jConfirm(gm ? "이 핀을 핀 휴지통으로 옮길까요?\n(휴지통에서 되돌리거나 완전히 지울 수 있어요)" : "이 핀을 휴지통으로 옮길까요?\n완전 삭제는 GM이 확인한 뒤에 이루어져요."))) return false;
         const p = (appData.pins || []).find(x => x.id === id); if (!p) return false;
         pinTrashList().unshift({ pin: JSON.parse(JSON.stringify(p)), t: Date.now(), by: gm ? 'GM' : 'PL' });
         appData.pins = appData.pins.filter(x => x.id !== id);
@@ -2931,17 +2951,17 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
             '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-size:15px">핀 휴지통</b><span style="opacity:.6">' + L.length + '개</span><span style="flex:1"></span>' +
             (L.length ? '<button type="button" class="btn" data-a="all" style="color:#b91c1c">모두 완전 삭제</button>' : '') + '<button type="button" class="btn" data-a="x">닫기</button></div>' +
             (L.length ? L.map((e, i) => '<div style="display:flex;align-items:center;gap:6px;padding:6px;border-top:1px solid #e3d3a6"><div style="flex:1"><b>' + esc((e.pin || {}).title || '(제목 없음)') + '</b><br><small style="opacity:.65">' + esc(mapName((e.pin || {}).mapId)) + ' · ' + esc(e.by || '') + ' · ' + new Date(e.t || 0).toLocaleString('ko-KR') + '</small></div><button type="button" class="btn" data-a="back" data-i="' + i + '">되돌리기</button><button type="button" class="btn" data-a="del" data-i="' + i + '" style="color:#b91c1c">완전 삭제</button></div>').join('') : '<div style="opacity:.6;padding:10px 0">비어 있어요.</div>') + '</div>';
-        ov.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
+        ov.querySelectorAll('button[data-a]').forEach(b => b.onclick = async () => {
             const a = b.dataset.a, i = Number(b.dataset.i), L2 = pinTrashList();
             if (a === 'x') { ov.remove(); return; }
             if (a === 'back') { const e = L2[i]; if (e && e.pin) { appData.pins = appData.pins || []; if (!appData.pins.some(p => p.id === e.pin.id)) appData.pins.push(e.pin); L2.splice(i, 1); } }
-            if (a === 'del') { if (!confirm('이 핀을 완전히 지울까요? 되돌릴 수 없어요.')) return; L2.splice(i, 1); }
-            if (a === 'all') { if (!confirm('휴지통의 핀 ' + L2.length + '개를 모두 완전히 지울까요? 되돌릴 수 없어요.')) return; L2.length = 0; }
+            if (a === 'del') { if (!(await jConfirm('이 핀을 완전히 지울까요? 되돌릴 수 없어요.'))) return; L2.splice(i, 1); }
+            if (a === 'all') { if (!(await jConfirm('휴지통의 핀 ' + L2.length + '개를 모두 완전히 지울까요? 되돌릴 수 없어요.'))) return; L2.length = 0; }
             saveDataToServer(); updateUI(); pinTrashSync(); pinTrashDraw();
         });
     }
     setInterval(() => { try { pinTrashSync(); } catch (e) {} }, 1500);
-    document.getElementById('deletePinBtn').addEventListener('click', () => { const id = editingPinId; if (id === null || id === undefined) return; if (deletePinById(id)) { pinModal.style.display = 'none'; editingPinId = null; try { closePopup(); } catch (e) {} } });
+    document.getElementById('deletePinBtn').addEventListener('click', async () => { const id = editingPinId; if (id === null || id === undefined) return; if (await deletePinById(id)) { pinModal.style.display = 'none'; editingPinId = null; try { closePopup(); } catch (e) {} } });
 
     closeModalBtn.addEventListener('click', () => { pinModal.style.display = 'none'; });
 

@@ -352,6 +352,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
 .zoom-ctl button:hover{background:var(--gold)}
 .map-pin{transform:translate(-50%,-100%) scale(var(--inv,1));transform-origin:50% 100%;transition:filter .15s}
 .map-pin:hover{transform:translate(-50%,-100%) scale(calc(var(--inv,1)*1.18))}
+.map-pin.pin-gm{filter:drop-shadow(0 0 2px #6b2fa0) drop-shadow(0 0 1px #6b2fa0)}
 .map-pin::after{content:attr(data-title);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--ink);color:#f3e3b5;font:600 11px 'Pretendard',sans-serif;padding:3px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
 .map-pin:hover::after{opacity:1}.map-pin.dragging::after{display:none}
 .map-pin.highlighted img{border-color:var(--gold);background:rgba(201,162,74,.2);filter:drop-shadow(0 0 6px var(--gold))}
@@ -1489,9 +1490,10 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         }
         appData.maps.forEach(m => {
             if (m.sub && m.id !== appData.currentMapId) return;
+            if (m.hidden && !pinGM()) return;
             const opt = document.createElement('option');
             opt.value = m.id;
-            opt.textContent = m.sub ? m.name + ' (하위)' : m.name;
+            opt.textContent = (m.hidden ? '[GM] ' : '') + (m.sub ? m.name + ' (하위)' : m.name);
             if (m.id === appData.currentMapId) opt.selected = true;
             mapSelect.appendChild(opt);
         });
@@ -2495,7 +2497,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
             return;
         }
 
-        const currentMapPins = (appData.pins || []).filter(pin => pin.mapId === appData.currentMapId);
+        const currentMapPins = (appData.pins || []).filter(pin => pin.mapId === appData.currentMapId && (!pin.hidden || pinGM()));
         renderCategoryFilterDropdown(currentMapPins);
         renderTagFilterBar(currentMapPins);
 
@@ -2526,7 +2528,8 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
             const size = pin.size !== undefined ? pin.size : catInfo.size;
 
             const pinEl = document.createElement('div');
-            pinEl.className = 'map-pin';
+            pinEl.className = 'map-pin' + (pin.hidden ? ' pin-gm' : '');
+            if (pin.hidden) pinEl.title = 'GM 전용 (PL에게 안 보여요)';
             pinEl.dataset.pinId = pin.id;
             pinEl.dataset.title = pin.title;
             pinEl.style.left = `${pin.x}%`;

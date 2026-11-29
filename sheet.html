@@ -1223,8 +1223,11 @@
     /* ==========================================================================
        1. THEME METADATA & PRE-POPULATED SAMPLE ROSTER
        ========================================================================== */
-    const STORAGE_KEY = 'trpg_artbook_roster_v5_phandelver';
-    const THEME_CUSTOM_STORAGE_KEY = 'trpg_artbook_theme_custom_v1_phandelver';
+    // 점검 B6: 같은 주소(github.io)의 다른 저널과 저장 칸이 겹치지 않게 사이트마다 따로 써요 (판델버는 예전 이름 그대로)
+    const SHEET_SITE = (() => { try { const p = String(parent.location.pathname || ''); if (/tuedragon/i.test(p)) return '_weekday'; if (/dragonheist/i.test(p)) return '_dragonheist'; } catch (e) {} return '_phandelver'; })();
+    (function () { try { if (SHEET_SITE === '_phandelver' || localStorage.getItem('trpg_sheet_site_moved' + SHEET_SITE)) return; ['trpg_artbook_roster_v5', 'trpg_artbook_theme_custom_v1', 'trpg_sync_url_v1', 'trpg_sync_meta_v2', 'trpg_site_style_v1'].forEach(k => { const v = localStorage.getItem(k + '_phandelver'); if (v != null && localStorage.getItem(k + SHEET_SITE) == null) localStorage.setItem(k + SHEET_SITE, v); }); localStorage.setItem('trpg_sheet_site_moved' + SHEET_SITE, '1'); } catch (e) {} })();
+    const STORAGE_KEY = 'trpg_artbook_roster_v5' + SHEET_SITE;
+    const THEME_CUSTOM_STORAGE_KEY = 'trpg_artbook_theme_custom_v1' + SHEET_SITE;
 
     const DEFAULT_THEME_META = {
       botanical: { num: '1', label: '초록 카드', badgeBg: 'bg-emerald-50 text-emerald-800 border-emerald-200', defaultArt: '', colors: {} },
@@ -1400,8 +1403,8 @@
     /* ==========================================================================
        GOOGLE APPS SCRIPT SYNC
        ========================================================================== */
-    const SYNC_URL_KEY = 'trpg_sync_url_v1_phandelver';
-    const SYNC_META_KEY = 'trpg_sync_meta_v2_phandelver';
+    const SYNC_URL_KEY = 'trpg_sync_url_v1' + SHEET_SITE;
+    const SYNC_META_KEY = 'trpg_sync_meta_v2' + SHEET_SITE;
     let syncLegacy = false;
     let syncMeta = { roster: { base: 0, synced: '' }, site: { base: 0, synced: '' } };
     const syncTimers = { roster: null, site: null };
@@ -3218,7 +3221,7 @@ function dpLedEdit(i, el) {
     /* ==========================================================================
        SITE STYLE: 배경 이미지 · 아이콘 이미지
        ========================================================================== */
-    const SITE_STYLE_KEY = 'trpg_site_style_v1_phandelver';
+    const SITE_STYLE_KEY = 'trpg_site_style_v1' + SHEET_SITE;
     let siteStyle = { bgUrl: '', bgVeil: 35, bgInSheet: false, iconUrl: '' };
 
     function loadSiteStyle() {

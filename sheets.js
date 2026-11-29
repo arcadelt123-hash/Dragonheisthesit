@@ -70,7 +70,7 @@
   const inorm = s => String(s || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9가-힣]+/g, ' ').trim();
   function icons() {
     if (ICO) return Promise.resolve(ICO); if (icoLoading) return icoLoading;
-    const sp = fetch('/Phandelverdelver/spell_icons.html').then(r => r.ok ? r.text() : '').then(t => { const m = {}; if (!t) return m; const d = new DOMParser().parseFromString(t, 'text/html');
+    const sp = fetch('spell_icons.html').then(r => r.ok ? r.text() : '').then(t => { const m = {}; if (!t) return m; const d = new DOMParser().parseFromString(t, 'text/html');
       d.querySelectorAll('.pr').forEach(p => { const im = p.querySelector('img'), sn = p.querySelector('span'); if (!im || !sn) return; sn.textContent.split('·').forEach(n => { const k = inorm(n.replace(/\./g, ' ')); if (k && !m[k]) m[k] = im.getAttribute('src'); }); }); return m; }).catch(() => ({}));
     const it = fetch('shop_data/items.json').then(r => r.ok ? r.json() : []).then(L => { const m = {}; L.forEach(x => { const k = inorm(x.n); if (x.img && !m[k]) m[k] = x.img; }); return m; }).catch(() => ({}));
     icoLoading = Promise.all([sp, it]).then(([s2, i2]) => { ICO = { sp: s2, it: i2 }; try { window.dispatchEvent(new Event('vs-icons')); } catch (e) {} return ICO; });

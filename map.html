@@ -353,6 +353,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
 .map-pin{transform:translate(-50%,-100%) scale(var(--inv,1));transform-origin:50% 100%;transition:filter .15s}
 .map-pin:hover{transform:translate(-50%,-100%) scale(calc(var(--inv,1)*1.18))}
 .map-pin.pin-gm{filter:drop-shadow(0 0 2px #6b2fa0) drop-shadow(0 0 1px #6b2fa0)}
+.map-pin.pin-gm.pin-sent{filter:drop-shadow(0 0 2px #1f8a3a) drop-shadow(0 0 1px #1f8a3a)}
 .map-pin::after{content:attr(data-title);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--ink);color:#f3e3b5;font:600 11px 'Pretendard',sans-serif;padding:3px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
 .map-pin:hover::after{opacity:1}.map-pin.dragging::after{display:none}
 .map-pin.highlighted img{border-color:var(--gold);background:rgba(201,162,74,.2);filter:drop-shadow(0 0 6px var(--gold))}
@@ -2565,7 +2566,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
             const size = pin.size !== undefined ? pin.size : catInfo.size;
 
             const pinEl = document.createElement('div');
-            pinEl.className = 'map-pin' + (pin.hidden ? ' pin-gm' : '');
+            pinEl.className = 'map-pin' + (pin.hidden ? ' pin-gm' + (pinSentCopy(pin) ? ' pin-sent' : '') : '');
             if (pin.hidden) pinEl.title = 'GM 전용 (PL에게 안 보여요)';
             pinEl.dataset.pinId = pin.id;
             pinEl.dataset.title = pin.title;
@@ -2879,6 +2880,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         } else {
             popupSubMapBtn.style.display = 'none';
         }
+        pinSendBtn(pin);
 
         popupImgList.innerHTML = '';
         const pinImages = pin.images || [];
@@ -2922,6 +2924,49 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         const below = (pinRect.top - containerRect.top) < ph + 24;
         mapPopup.classList.toggle("below", below);
         mapPopup.style.top = (below ? (pinRect.bottom - containerRect.top + 8) : (pinRect.top - containerRect.top)) + "px";
+    }
+
+    // GM 전용 지도 → 짝 플레이어 지도로 핀 보내기 (같은 그림, 같은 위치). 짝 지도가 없으면 처음 보낼 때 만들어요
+    function plMapOf(gm, make) {
+        if (!gm) return null;
+        let m = gm.plMap && (appData.maps || []).find(x => x.id === gm.plMap);
+        if (!m && make) {
+            const base = String(gm.name || '지도').replace(/\s*\(GM[^)]*\)\s*/g, ' ').trim() || '지도';
+            m = { id: gm.id + '_pl', name: base + ' (상세)', url: gm.url };
+            if (!(appData.maps || []).some(x => x.id === m.id)) appData.maps.push(m); else m = appData.maps.find(x => x.id === m.id);
+            gm.plMap = m.id;
+        }
+        return m || null;
+    }
+    function pinSentCopy(pin) {
+        const gm = (appData.maps || []).find(m => m.id === pin.mapId), pm = plMapOf(gm, false);
+        return pm ? (appData.pins || []).find(p => p.mapId === pm.id && String(p.fromGm) === String(pin.id)) : null;
+    }
+    function pinSendBtn(pin) {
+        let b = document.getElementById('popupSendBtn');
+        if (!b) { b = document.createElement('button'); b.id = 'popupSendBtn'; b.type = 'button'; b.className = 'btn btn-sm btn-ok'; popupSubMapBtn.after(b); }
+        const gm = (appData.maps || []).find(m => m.id === pin.mapId);
+        if (!(pinGM() && pin.hidden && gm && gm.hidden)) { b.style.display = 'none'; return; }
+        const sent = pinSentCopy(pin);
+        b.textContent = sent ? '플레이어 지도에서 빼기' : '플레이어 지도로 보내기';
+        b.title = sent ? '플레이어 지도에 보낸 핀을 지워요 (이 GM 핀은 그대로)' : '같은 자리에 PL도 볼 수 있는 핀을 만들어요';
+        b.style.display = 'inline-block';
+        b.onclick = (e) => { e.stopPropagation(); pinSendToggle(pin); closePopup(); };
+    }
+    function pinSendToggle(pin) {
+        const gm = (appData.maps || []).find(m => m.id === pin.mapId); if (!gm) return;
+        const sent = pinSentCopy(pin);
+        if (sent) {
+            appData.pins = appData.pins.filter(p => p !== sent);
+            showToast('플레이어 지도에서 뺐어요: ' + pin.title);
+        } else {
+            const pm = plMapOf(gm, true);
+            const c = JSON.parse(JSON.stringify(pin));
+            delete c.hidden; c.id = Date.now() * 100 + Math.floor(Math.random() * 100); c.mapId = pm.id; c.fromGm = pin.id; c.folderId = ''; c.subMapId = '';
+            appData.pins.push(c);
+            showToast('플레이어 지도(' + pm.name + ')에 보냈어요: ' + pin.title);
+        }
+        saveDataToServer(); populateMapSelect(); updateUI();
     }
 
     function closePopup() {

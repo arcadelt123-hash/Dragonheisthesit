@@ -1903,6 +1903,7 @@ body{font-family:'Pretendard','Segoe UI',-apple-system,sans-serif;background:rad
         if (d.type === 'init') {
             const data = d.data || {};
             normalizeAndApplyLoadedData(data, true);
+            if (!pinGM()) { const cm = (appData.maps || []).find(m => m.id === appData.currentMapId); if (cm && cm.hidden) { const v = (appData.maps || []).find(m => !m.hidden); appData.currentMapId = v ? v.id : ''; } }   // 점검 A7: PL은 GM 전용 지도로 열리지 않게
             getQuestLink().quests = Array.isArray(d.quests) ? d.quests : [];
             (appData.pins || []).forEach(p => (p.quests || []).forEach(x => { const q = findQuest(x.id); if (q) x.title = q.title; }));
             mapInited = true; updateUI(); syncStatus.textContent = d.status || '동기화됨';

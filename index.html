@@ -3315,6 +3315,7 @@ Storage.prototype.getItem=function(k){return g.call(this,P+k)};Storage.prototype
     // 기본: 주소로 직접 요청(fetch). 실패하면 google.script.run 으로 한 번 더 시도.
     function srvCall(runName, args, viaFetchFn, waitMs, ok, fail) {
       const runPath = () => {
+        return fail(new Error('서버에 연결하지 못했어요'));   // 점검 A4: google.script.run 대체 경로는 쓰지 않아요
         if (!hasSheet()) return fail(new Error('서버에 연결하지 못했어요'));
         let settled = false;
         const to = setTimeout(() => { if (settled) return; settled = true; fail(new Error('서버 응답 없음')); }, 20000);
@@ -3482,6 +3483,7 @@ Storage.prototype.getItem=function(k){return g.call(this,P+k)};Storage.prototype
         const m = p.match(/^<div class="message ([^"]*)" data-messageid="([^"]*)"/); if (!m) continue;
         const cls = m[1], mid = m[2]; if (seen.has(mid)) continue; seen.add(mid);
         if (cls.includes('hidden-message')) continue;
+        if (cls.includes('private') || cls.includes('whisper')) continue;   // 점검 A7: GM 굴림·귓속말은 굴림이어도 저장 안 해요
         p = p.replace(/<div id="menu-[^"]*" class="flyout"><\/div>/g, '');
         const by = p.match(/<span class="by">([\s\S]*?)<\/span>/); if (by) last = lgClean(by[1]).replace(/:+$/, '').trim();
         const y = cls.includes(' you') ? 1 : 0;
@@ -4280,9 +4282,10 @@ Storage.prototype.getItem=function(k){return g.call(this,P+k)};Storage.prototype
       else { const a = new Date(d + 'T' + (s || '20:00')), b = new Date(d + 'T' + (en || '23:00')); if (b <= a) b.setDate(b.getDate() + 1); body.start = a.toISOString(); body.end = b.toISOString(); }
       fetchPost(body).then(r => { const j = typeof r === 'string' ? JSON.parse(r) : r; if (!j || j.status !== 'OK') throw new Error(j && j.message); document.getElementById('cal-t').value = ''; document.getElementById('cal-n').value = ''; showToast('캘린더에 등록했어요.'); calLoad(); }).catch(() => showToast('등록하지 못했어요. 앱스크립트 새 배포·권한을 확인해 주세요.'));
     }
-    function calDel(id) { fetchPost({ __cal: 'del', id }).then(() => { showToast('삭제했어요.'); calLoad(); }).catch(() => showToast('삭제하지 못했어요.')); }
+    function calDel(id) { fetchPost({ __cal: 'del', id }).then(r => { const j = typeof r === 'string' ? JSON.parse(r) : r; if (!j || j.status !== 'OK') throw new Error(j && j.message); showToast('삭제했어요.'); calLoad(); }).catch(() => showToast('삭제하지 못했어요.')); }
 
     const CACHE_KEY = 'adventure_cache_v1';
+    (function () { try { if (localStorage.getItem('adv_a7cache') === '1') return; if (!AUTH_S.gm) { ['adventure_cache_v1', 'adventure_cache_prebackup', 'adventure_map_cache_v1'].forEach(k => localStorage.removeItem(k)); } localStorage.setItem('adv_a7cache', '1'); } catch (e) {} })();   // 점검 A7 a7cache
     let loadTimer = null;
     let loadSettled = false;
 
@@ -6715,7 +6718,7 @@ Storage.prototype.getItem=function(k){return g.call(this,P+k)};Storage.prototype
     function mapLib() { try { mbSyncStore(); } catch (e) {} const st = ((state.boardTex || {}).store || {}).items || []; return { pcs: ((state.boardTex || {}).pcs || []).filter(p => p && p.id).map(p => ({ id: p.id, name: p.name || '', url: p.img || (IC_NPC + '#ref=' + p.id), ph: p.img ? 0 : 1, desc: p.memo || '' })), npcs: (state.globalNpcs || []).filter(n => n && n.id).map(n => { let st = null; try { st = npcInfoNorm(n); } catch (e) {} const ex = st ? (st.boxes || []).filter(x => x.title || x.text).map(x => (x.title ? x.title + ': ' : '') + (x.text || '')).join('\n') : ''; return { id: n.id, name: n.name || '', url: n.image || (IC_NPC + '#ref=' + n.id), ph: n.image ? 0 : 1, desc: [n.memo || '', ex].filter(Boolean).join('\n\n') }; }), items: st.filter(i => i && i.id).map(i => { let tag = []; try { if (i.cat && catOf(i.cat)) tag.push(catOf(i.cat)[1]); if (i.rar && rarOf(i.rar)) tag.push(rarOf(i.rar)[1]); } catch (e) {} return { id: i.id, name: i.label || '', url: i.img || (IC_BAG + '#ref=' + i.id), ph: i.img ? 0 : 1, desc: [tag.filter(Boolean).join(' · '), i.detail || ''].filter(Boolean).join('\n') }; }) }; }
     function mapHas(id) { const d = mapData || mapLocal(); return !!(d && (d.pins || []).some(p => (p.quests || []).some(x => String(x.id) === String(id)))); }
     // 상세 시트 · 지도 화면은 따로 파일(sheet.html · map.html)로 빼서 열 때만 불러와요 (첫 접속을 가볍게). 옛 방식(#sheet-src)이 있으면 그걸 써요
-    const SUBDOC_VER = { sheet: '6e34f5ae', map: 'f7ff088b' };
+    const SUBDOC_VER = { sheet: '6e34f5ae', map: '4e79cad1' };
     function subDocLoad(fr, key) {
       const el = document.getElementById(key + '-src'), b = el && el.textContent.trim();
       if (b) { fr.srcdoc = new TextDecoder().decode(Uint8Array.from(atob(b), c => c.charCodeAt(0))); return; }

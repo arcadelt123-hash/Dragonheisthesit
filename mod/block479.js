@@ -138,7 +138,7 @@
     return `<div style="${HS}"><div style="${HB}"><div style="font-size:15px;font-weight:bold;">전리품 분배 (GM)</div>` +
       `<div style="font-size:11px;color:#6b5a3a;">얼굴 = 그 PC 가방에 전부 · 기타 = NPC 등 다른 사람에게 · 일부 = 몇 개만 · 공용 = 저널 공용 가방에 · 버림 = 목록에서 빼기 (저널은 도우미 확장이 켜져 있으면 자동)</div>` +
       (rows ? `<table style="border:none;background-color:transparent;border-collapse:collapse;width:100%;margin-top:4px;">${rows}</table>` : `<div style="margin-top:4px;color:#777;">나눌 게 없어요.</div>`) +
-      `<div style="margin-top:6px;">${LT.pool.some(p => p.coin) ? hoB('돈 똑같이 나누기', '!분배 돈나눔', '#3d6b3d') : ''}${hoB('채팅으로 나누기…', '!분배 ?{예) 아리아 단검 2, 20 gp / 보린 화살|}')}</div>` +
+      `<div style="margin-top:6px;">${LT.pool.some(p => p.coin) ? hoB('돈 똑같이 나누기', '!분배 돈나눔', '#3d6b3d') : ''}${hoB('채팅으로 나누기…', '!분배 ?{예) 아리아 단검 2, 20 gp / 보린 화살|}')}${LT.log.length ? hoB('최근 기록 지우기', '!분배 기록지움', '#7a6a4a') : ''}</div>` +
       `<div style="font-size:11px;color:#6b5a3a;margin-top:4px;">채팅: !분배 아리아 단검 2, 20 gp / 보린 화살 (개수를 안 쓰면 전부)</div></div></div>`; };
   const hoSync = () => { try { const a = hoGet('pub', '발견', true, '전리품 목록'), b = hoGet('gm', '전리품 분배 (GM)', false); if (a) a.set('notes', hoPub()); if (b) b.set('notes', hoGm()); } catch (e) { log(SCRIPT + ' 전리품 핸드아웃: ' + e); } };
   const hoSoon = () => { clearTimeout(hoT); hoT = setTimeout(hoSync, 1200); };
@@ -182,11 +182,11 @@
     const rows = I.length ? I.map(it => `<div style="margin:1px 0;">${it.i}. <b>${esc(ltTxt(it))}</b> ${smallBtn('빼기', `!루팅 뺌 ${e.k} ${it.i}`)}</div>`).join('') : `<div style="color:#777;">가진 것 없음</div>`;
     return box(head(`<span style="font-size:12px;">${esc(e.nm)} · 가진 것 (GM)</span>`, LT_C) + body(rows +
       `<div style="margin-top:4px;">${btn('공개', `!루팅 공개 ${e.k}`, LT_C)}${smallBtn('눈에 띄게…', `!루팅 눈길 ${e.k} ?{PL에게 보여 줄 말|${ltHq(e.hint || ltHint(I))}}`)}${smallBtn('더하기…', `!루팅 더함 ${e.k} ?{아이템 (돈은 20 gp · 여럿은 쉼표)|}`)}${smallBtn('넘김', `!루팅 넘김 ${e.k}`)}</div>`, 'padding:5px 10px;')); };
-  const ltReveal = async (e, by) => { if (!e || e.pub) return; const I = await ltItems(e); e.pub = e.done = true;
-    if (!I.length) return toAll(line('', `${by ? `<b>${esc(by)}</b> · ` : ''}<b>${esc(e.nm)}</b>에게서는 쓸 만한 게 나오지 않았어요.`, '#777'));
+  const ltReveal = async (e, by, quiet) => { if (!e || e.pub) return 0; const I = await ltItems(e); e.pub = e.done = true;
+    if (!I.length) return quiet ? 0 : toAll(line('', `${by ? `<b>${esc(by)}</b> · ` : ''}<b>${esc(e.nm)}</b>에게서는 쓸 만한 게 나오지 않았어요.`, '#777'));
     poolAdd(I.map(it => it.coin ? { coin: it.coin.slice() } : { name: it.name, n: it.n }), e.nm);
     sessLog('루팅', `${esc(e.nm)} — ${I.map(it => esc(ltTxt(it))).join(', ')}`);
-    toAll(ltLook()); };
+    if (!quiet) toAll(ltLook()); return I.length; };
   const ltBy = msg => { const mine = navPCs().filter(ch => navMine(ch, msg)); return mine.length === 1 ? mine[0].get('name') : (playerIsGM(msg.playerid) ? '' : (mine[0] ? mine[0].get('name') : String(msg.who || '').replace(/ \(GM\)$/, ''))); };
 
   // ---- 숨긴 물건 ----
@@ -244,7 +244,7 @@
       if (gm && sub === '확인' && /^(켬|끔)$/.test(a[1] || '')) { LT.gm = a[1] === '켬'; return toGM(line('', `숨긴 물건 단서를 GM이 먼저 확인: ${a[1]}`, LT_C)); }
       if (LT.on === false) return gm ? toGM(line('', '몬스터 루팅이 꺼져 있어요. !루팅 켬', '#777')) : null;
       if (sub === '살핌') { const e = E(a[1]); if (!e || e.pub || !e.hint) return toWho(msg, line('', '이미 살펴봤어요.', '#777')); return void ltReveal(e, ltBy(msg)).catch(x => log(SCRIPT + ' 루팅: ' + x)); }
-      if (gm && sub === '공개') { const L = String(a[1] || '').split(',').map(E).filter(Boolean); (async () => { for (const e of L) await ltReveal(e); })().catch(x => log(SCRIPT + ' 루팅: ' + x)); return; }
+      if (gm && sub === '공개') { const L = String(a[1] || '').split(',').map(E).filter(Boolean); (async () => { if (L.length === 1) return ltReveal(L[0]); let k = 0; for (const e of L) k += (await ltReveal(e, '', true)) || 0; toAll(k ? ltLook() : line('', '자세히 보니, 쓸 만한 게 없어요.', '#777')); })().catch(x => log(SCRIPT + ' 루팅: ' + x)); return; }
       if (gm && sub === '눈길') { const e = E(a[1]); if (!e || e.pub) return; return void ltItems(e).then(I => { e.hint = a.slice(2).join(' ').replace(/，/g, ',').trim() || ltHint(I);
         toAll(line('', `<span style="font-size:11px;color:${T.muted};">쓰러진 ${esc(e.nm)} 쪽</span> · ${esc(e.hint)} ${btn('살펴보기', `!루팅 살핌 ${e.k}`, LT_C)}`, LT_C)); }).catch(x => log(SCRIPT + ' 루팅: ' + x)); }
       if (gm && sub === '열기') { const e = E(a[1]); if (!e) return toGM(line('', '오래됐거나 없는 몸이에요.', '#777')); return void ltItems(e).then(() => toGM(ltBox(e))).catch(x => log(SCRIPT + ' 루팅: ' + x)); }
@@ -276,6 +276,7 @@
     m = c.match(/^!분배(?:\s+([\s\S]*))?$/);
     if (m && gm) { const t = (m[1] || '').trim(), a = t.split(/\s+/);
       if (!t || a[0] === '목록') { hoSync(); return toGM(line('', `발견 목록: ${LT.pool.map(p => esc(poolTxt(p))).join(', ') || '비어 있음'} ${smallBtn('분배 핸드아웃', `http://journal.roll20.net/handout/${LT.ho.gm}`)}`, LT_C)); }
+      if (a[0] === '기록지움') { LT.log = []; hoSoon(); return toGM(line('', "'발견' 핸드아웃의 '최근 나눈 것'을 비웠어요.", '#777')); }
       if (a[0] === '돈나눔') { const P = poolPCs(); if (!P.length) return; const got = {};
         LT.pool.filter(p => p.coin).slice().forEach(p => { const sh = Math.floor(p.coin[0] / P.length); if (sh > 0) P.forEach(ch => { const x = poolGive(p, ch, sh); if (x) (got[ch.get('name')] = got[ch.get('name')] || []).push(x); }); });
         const k = Object.keys(got); return toAll(line('', k.length ? `돈을 똑같이 나눴어요<br>${k.map(n => `<b>${esc(n)}</b> ← ${got[n].map(esc).join(', ')}`).join('<br>')}${LT.pool.some(p => p.coin) ? `<br><span style="font-size:11px;">남은 돈은 발견 목록에: ${LT.pool.filter(p => p.coin).map(poolTxt).join(', ')}</span>` : ''}` : '나눌 돈이 모자라요.', LT_C)); }

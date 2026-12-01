@@ -10654,8 +10654,11 @@ const gmv = gm && !plView(), tgt = shopCicTgt(), cnt = {}; (sh.items || []).forE
       if (o.ev.some(e => e && (e.unid || e.ident))) {   // 2026-12-01 Roll20 연동: !전리품 미확인 → 미확인 아이템 · !식별 → GM 식별 확인
         const sp = o.ev.filter(e => e && (e.unid || e.ident)), bt1 = state.boardTex; bt1.r20bagDone = Array.isArray(bt1.r20bagDone) ? bt1.r20bagDone : [];
         o = Object.assign({}, o, { ev: o.ev.filter(e => !(e && (e.unid || e.ident))) });
-        if (!(o.id && bt1.r20bagDone.indexOf(o.id + ':u') >= 0)) { if (o.id) { bt1.r20bagDone.push(o.id + ':u'); bt1.r20bagDone = bt1.r20bagDone.slice(-200); }
-          try { r20UnidApply(sp, o.id || ''); } catch (e) { console.error(e); } }
+        if (!(o.id && bt1.r20bagDone.indexOf(o.id + ':u') >= 0)) {
+          if (sp.some(e => e.unid) && !unidFb()) {   // 2026-12-01: 링크로 막 열린 저널은 실시간 서버 연결 전이라 미확인 아이템이 사라졌어요 → 연결될 때까지 기다렸다가 넣어요 (최대 60초)
+            const id0 = o.id, sp0 = sp; let tr = 0; const w = () => { if (unidFb()) r20BagApply({ id: id0, ev: sp0 }); else if (++tr < 60) setTimeout(w, 1000); else showToast('실시간 서버에 연결되지 않아 미확인 아이템을 못 넣었어요. Roll20 채팅의 저널 가방 링크를 다시 눌러 주세요.'); }; setTimeout(w, 1000);
+          } else { if (o.id) { bt1.r20bagDone.push(o.id + ':u'); bt1.r20bagDone = bt1.r20bagDone.slice(-200); }
+          try { r20UnidApply(sp, o.id || ''); } catch (e) { console.error(e); } } }
         if (!o.ev.length) { persistState(); return; } }
       const bt = state.boardTex; bt.r20bagDone = Array.isArray(bt.r20bagDone) ? bt.r20bagDone : [];
       if (o.id && bt.r20bagDone.indexOf(o.id) >= 0) { showToast('이미 가방에 반영한 내용이에요.'); return; }

@@ -10494,6 +10494,21 @@ const gmv = gm && !plView(), tgt = shopCicTgt(), cnt = {}; (sh.items || []).forE
       for (let j = 0; j < cnt; j++) { const i = st.length; st.push({ id: 's_' + Date.now().toString(36) + Math.floor(Math.random() * 1e5).toString(36) + j, src: '', img: c ? (c.img || c.alt || '') : '', label: nm, detail: '', pc: '-', qid: '', cat: '', rar: c ? (c.r || '') : '', x: 30 + (i % 8) * 190, y: 30 + Math.floor(i / 8) * 240, w: 150, h: 190, z: (typeof mbTopZ === 'number' ? ++mbTopZ : 1), rot: 0, shopItem: '', r20g: 1, got: r20GotNote(why) }); }
       return '공용 가방 ' + nm + ' +' + cnt;
     }
+    // 2026-12-01: Roll20 전리품 분배 '기타' → 같은 이름 NPC 소지품·소지금 (전달 기록에 남김)
+    function r20NpcApply(name, item, n, why, catOf) {
+      const K = s => String(s || '').replace(/\s+/g, '').toLowerCase(), k = K(name), L = (state.globalNpcs || []).filter(x => x && x.name);
+      const npc = L.find(x => K(x.name) === k) || L.find(x => { const a = K(x.name); return a.length >= 2 && k.length >= 2 && (a.indexOf(k) === 0 || k.indexOf(a) === 0); }); if (!npc || !item) return '';
+      npc.xfer = Array.isArray(npc.xfer) ? npc.xfer : [];
+      const mm = item.match(/^(\d+)\s*(gp|sp|cp|pp|ep)$/i);
+      if (mm) { const ck = mm[2].toLowerCase(), v = Number(mm[1]) * (n < 0 ? -1 : 1) * Math.abs(n), m = npcInv(npc).money; m[ck] = Math.max(0, (Number(m[ck]) || 0) + v);
+        npc.xfer.unshift({ t: Date.now(), name: (v > 0 ? '+' : '−') + Math.abs(v) + ' ' + ck, qty: 1, pcName: (npc.name || 'NPC') + ' (' + why + ')', inc: 1 }); return (npc.name || 'NPC') + ' ' + (v > 0 ? '+' : '−') + Math.abs(v) + ' ' + ck; }
+      const c = catOf ? catOf(item) : null, nm = c ? (koN(c) || c.n) : item, list = npcItemsOf(npc), it = list.find(x => K(x.name) === K(nm) || K(x.name) === K(item));
+      if (n < 0) { if (!it) return ''; it.qty = (Number(it.qty) || 1) + n; if (it.qty <= 0) list.splice(list.indexOf(it), 1); }
+      else if (it) it.qty = (Number(it.qty) || 0) + n;
+      else list.push({ id: 'ni_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), name: nm, qty: n, note: '얻음: ' + why, img: c ? (c.img || c.alt || '') : '', ref: c ? c.id : '' });
+      npc.xfer.unshift({ t: Date.now(), name: nm, qty: Math.abs(n), pcName: (npc.name || 'NPC') + ' (' + why + ')', inc: 1 }); npc.xfer = npc.xfer.slice(0, 100);
+      return (npc.name || 'NPC') + ' ' + nm + ' ' + (n > 0 ? '+' : '−') + Math.abs(n);
+    }
     function r20GotNote(why, at) { let d = at && at.d ? String(at.d).slice(0, 40) : ''; if (!d) try { d = __gameDate(); } catch (e) {} const pl = at && at.p ? String(at.p).slice(0, 40) : ''; return [d, pl, why || 'Roll20'].filter(Boolean).join(' · '); }
     function r20ClueApply(D) {   // Roll20 핸드아웃 → 기록실 '자료' 판 ('Roll20 자료' 줄, PC 표시). 같은 id면 내용만 바꿔요 (변형본 → 탁본·노트 원문)
       if (!D || !D.id) return; const K = s => String(s || '').replace(/\s+/g, '').toLowerCase(), P = (state.boardTex.pcs || []).filter(p => p && !p.off), k = K(D.pc);
@@ -10652,7 +10667,7 @@ const gmv = gm && !plView(), tgt = shopCicTgt(), cnt = {}; (sh.items || []).forE
         o.ev.forEach(e => {
           const n = Math.trunc(Number(e.n) || 0), why = String(e.why || 'Roll20').slice(0, 20), pc = findPc(e.pc);
           if (n && r20IsShared(e.pc)) { const r = r20SharedApply(String(e.item || '').trim().slice(0, 80), n, why, catOf); if (r) rep.push(r); else miss.push('공용 가방의 ' + String(e.item || '')); return; }   // 2026-12-01 Roll20 연동
-          if (!n) return; if (!pc) { miss.push(String(e.pc || '?')); return; }
+          if (!n) return; if (!pc) { const r = r20NpcApply(e.pc, String(e.item || '').trim().slice(0, 80), n, why, catOf); if (r) rep.push(r); else miss.push(String(e.pc || '?')); return; }   // 2026-12-01: PC가 아니면 같은 이름 NPC 소지품으로
           const d = shopDetail(pc), item = String(e.item || '').trim().slice(0, 80);
           const mm = item.match(/^(\d+)\s*(gp|sp|cp)$/i);
           if (mm) {   // 돈: '50 gp' — 저널 소지금이 바뀌면 원래 있던 상점 반영이 Roll20 시트 금화도 맞춰 줘요

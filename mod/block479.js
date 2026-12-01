@@ -23,7 +23,12 @@
     if (m) { const n = ltRoll(m[1]); return n > 0 ? { coin: [n, LT_CU[m[2].toLowerCase()] || 'gp'] } : null; }
     let n = 1; m = s.match(/^(.*?[^+\-\s])(?:\s*[×*]\s*|\s+x\s*)(\d*d\d+|\d+)$/i) || s.match(/^(.*?[^+\-\s])\s+(\d*d\d+|\d+)\s*(개|자루|병|발|줌|덩이|조각)?$/i); if (m && m[1]) { s = m[1].trim(); n = ltRoll(m[2]); }
     return n > 0 && s ? { name: s, n } : null; };
-  const ltList = txt => String(txt || '').split(/\s*[,،·;]\s*|\s+\/\s+/).map(ltItem).filter(Boolean);
+  // '롱소드 +1 (미확인)' · '물약 2 (미확인: 탁한 물약)' → { name: 진짜, n, unid: true, vague: 보이는 이름 }
+  const ltVague = real => { const b = String(real).replace(/\s*[+＋]\d+$/, '').trim(); if (b && b !== real) return '수상한 ' + b;
+    return /물약|포션/.test(real) ? '정체 모를 물약' : /반지/.test(real) ? '수상한 반지' : /두루마리|스크롤/.test(real) ? '알 수 없는 두루마리' : /목걸이|부적|아뮬렛/.test(real) ? '수상한 목걸이' : '수상한 물건'; };
+  const ltUnid = it => { if (!it || it.coin) return it; const m = String(it.name).match(/\s*[(（]\s*미확인\s*(?:[:：]\s*([^)）]*))?[)）]\s*$/); if (!m) return it;
+    const raw = String(it.name).slice(0, m.index).trim(), b = ltItem(raw) || { name: raw, n: 1 }; return b.coin ? b : { name: b.name, n: b.n, unid: true, vague: (m[1] || '').trim() || ltVague(b.name) }; };
+  const ltList = txt => String(txt || '').split(/\s*[,،·;]\s*|\s+\/\s+/).map(ltItem).filter(Boolean).map(ltUnid);
   const ltNote = s => { try { s = decodeURIComponent(String(s || '')); } catch (e) { s = String(s || ''); } return s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'); };
   const ltNoteLoot = txt => { const t = ltNote(txt); const r = { set: null, add: [] };
     t.split(/\n/).forEach(l => { const m = l.match(/^\s*전리품\s*(추가)?\s*[:：]\s*(.*)$/); if (!m) return; if (m[1]) r.add = r.add.concat(ltList(m[2])); else { r.set = r.set || []; if (!/^\s*(없음|none)\s*$/i.test(m[2])) r.set = r.set.concat(ltList(m[2])); } });
@@ -65,7 +70,7 @@
     const a = ltNoteLoot(await ltGmNotes(ch)), b = ltNoteLoot(tok ? tok.get('gmnotes') : ''); const set = b.set || a.set;
     const c = { ty: e.ty, cr: e.cr || 0, nm: e.nm, sz: e.sz };
     return (set || ltDefault(c, ch)).concat(a.add, b.add); };
-  const ltTxt = it => it.coin ? `${it.coin[0]} ${it.coin[1]}` : `${it.name}${it.n > 1 ? ' ×' + it.n : ''}`;
+  const ltTxt = it => it.coin ? `${it.coin[0]} ${it.coin[1]}` : `${it.name}${it.n > 1 ? ' ×' + it.n : ''}${it.unid ? ' (미확인)' : ''}`;
   const ltPage = msg => { try { const pids = navPCs().filter(ch => navMine(ch, msg)).map(ch => ch.id), c = Campaign(), sp = c.get('playerspecificpages') || {};
       if (!playerIsGM(msg.playerid) && sp[msg.playerid]) return sp[msg.playerid];
       const t = pids.length && findObjs({ type: 'graphic', subtype: 'token', layer: 'objects' }).find(x => pids.includes(x.get('represents')) && (x.get('pageid') === c.get('playerpageid') || Object.values(sp).includes(x.get('pageid'))));
@@ -103,19 +108,34 @@
   const ltIco = (it, px) => `<img src="${esc(ltImg(it))}" style="width:${px || 26}px;height:${px || 26}px;object-fit:contain;vertical-align:middle;border-radius:3px;margin-right:4px;">`;
   // ---- 공용 가방 풀 · 핸드아웃 ----
   let hoT = null;
-  const poolTxt = p => p.coin ? `${p.coin[0]} ${p.coin[1]}` : `${p.name}${p.n > 1 ? ' ×' + p.n : ''}`;
+  const ltG = { g: 0 }; LT.ud = LT.ud || []; LT.ug = LT.ug || 0;
+  const poolTxt = (p, gm) => p.coin ? `${p.coin[0]} ${p.coin[1]}` : `${p.unid && !gm ? p.vague : p.name}${p.n > 1 ? ' ×' + p.n : ''}${p.unid && gm ? ' (미확인: ' + p.vague + ')' : ''}`;
+  const ltPoolIt = it => it.coin ? { coin: it.coin.slice() } : { name: it.name, n: it.n, unid: it.unid, vague: it.vague };
   const poolAdd = (items, src) => { (items || []).forEach(it => {
-      let p = it.coin ? LT.pool.find(x => x.coin && x.coin[1] === it.coin[1]) : LT.pool.find(x => !x.coin && x.name === it.name);
-      if (p) { if (it.coin) p.coin[0] += it.coin[0]; else p.n += it.n; } else { p = it.coin ? { id: 'p' + (++LT.pn), coin: [it.coin[0], it.coin[1]], src: [] } : { id: 'p' + (++LT.pn), name: it.name, n: it.n, src: [] }; LT.pool.push(p); }
+      let p = it.coin ? LT.pool.find(x => x.coin && x.coin[1] === it.coin[1]) : (!it.unid && LT.pool.find(x => !x.coin && !x.unid && x.name === it.name));
+      if (p) { if (it.coin) p.coin[0] += it.coin[0]; else p.n += it.n; } else { p = it.coin ? { id: 'p' + (++LT.pn), coin: [it.coin[0], it.coin[1]], src: [] } : { id: 'p' + (++LT.pn), name: it.name, n: it.n, unid: !!it.unid, vague: it.vague || '', src: [] }; if (!p.unid) { delete p.unid; delete p.vague; } LT.pool.push(p); }
       if (src && p.src.indexOf(src) < 0) { p.src.push(src); if (p.src.length > 4) p.src.shift(); } });
     clearTimeout(hoT); hoSync(); };
-  // 발견 목록 → PC 가방 (저널 PC +). n 없으면 전부. 돌려줌: 옮긴 글 또는 ''
-  const poolGive = (p, ch, n) => { const have = p.coin ? p.coin[0] : p.n; n = Math.min(have, n > 0 ? Math.floor(n) : have); if (!(n > 0) || !ch) return '';
-    const who = ch.get('name'), t = p.coin ? `${n} ${p.coin[1]}` : p.name;
-    if (p.coin) { jbagPush(who, t, 1, '전리품', true); p.coin[0] -= n; } else { jbagPush(who, t, n, '전리품', true); p.n -= n; }
-    try { setTimeout(() => { try { if (typeof xpCrScan === 'function') xpCrScan(); } catch (e) {} }, 15000); } catch (e) {}
-    if ((p.coin ? p.coin[0] : p.n) <= 0) LT.pool = LT.pool.filter(x => x !== p);
-    const txt = p.coin ? t : `${t}${n > 1 ? ' ×' + n : ''}`; LT.log.unshift({ to: who, txt, t: Date.now() }); LT.log = LT.log.slice(0, 30); sessLog('분배', `${esc(who)} ← ${esc(txt)}`); hoSoon(); return txt; };
+  // 발견 목록 → 누구에게 (kind: pc·npc·pub(공용 가방)·drop(버림)). n 없으면 전부. 되돌리기 기록(LT.ud, 묶음 ltG.g). 돌려줌: 모두에게 보일 글
+  const poolTo = (p, who, n, kind, ch) => { const have = p.coin ? p.coin[0] : p.n; n = Math.min(have, n > 0 ? Math.floor(n) : have); if (!(n > 0)) return '';
+    const it = p.coin ? { coin: [0, p.coin[1]], src: (p.src || []).slice() } : { name: p.name, unid: p.unid, vague: p.vague, src: (p.src || []).slice() }, keys = [];
+    const shown = p.unid && kind !== 'npc' ? p.vague : p.name;
+    if (kind !== 'drop') { if (p.coin) jbagPush(who, `${n} ${p.coin[1]}`, 1, '전리품', true);
+      else if (p.unid && kind === 'pc' && ch && typeof JL === 'object' && JL.unid) { for (let i = 0; i < n; i++) { const k = jlKey(); JL.unid[k] = { cid: ch.id, pc: who, v: p.vague, r: p.name, t: Date.now() }; keys.push(k);
+          jlPush({ pc: jlSite(who), item: p.vague, n: 1, why: '전리품', unid: { k, real: { name: p.name, note: '' }, vague: { name: p.vague, note: '' } } }); } }
+      else jbagPush(who, shown, n, '전리품', true); }
+    if (p.coin) p.coin[0] -= n; else p.n -= n; if ((p.coin ? p.coin[0] : p.n) <= 0) LT.pool = LT.pool.filter(x => x !== p);
+    const txt = p.coin ? `${n} ${p.coin[1]}` : `${shown}${n > 1 ? ' ×' + n : ''}`;
+    LT.ud.push({ g: ltG.g, kind, to: who, it, n, keys, txt, nm: shown }); LT.ud = LT.ud.slice(-80);
+    if (kind !== 'drop') { LT.log.unshift({ to: who, txt, t: Date.now(), g: ltG.g }); LT.log = LT.log.slice(0, 30); sessLog('분배', `${esc(who)} ← ${esc(txt)}${p.unid ? ' (미확인: ' + esc(p.name) + ')' : ''}`); }
+    if (kind === 'pc') try { setTimeout(() => { try { if (typeof xpCrScan === 'function') xpCrScan(); } catch (e) {} }, 15000); } catch (e) {}
+    hoSoon(); return txt; };
+  const poolGive = (p, ch, n) => poolTo(p, ch.get('name'), n, 'pc', ch);
+  // 마지막 분배 묶음 되돌리기: 저널 가방에서 빼고 발견 목록으로
+  const ltUndo = () => { const last = LT.ud[LT.ud.length - 1]; if (!last) return null; const g = last.g, R = LT.ud.filter(r => r.g === g); LT.ud = LT.ud.filter(r => r.g !== g);
+    R.forEach(r => { if (r.kind !== 'drop') { if (r.it.coin) jbagPush(r.to, `${r.n} ${r.it.coin[1]}`, -1, '되돌림', true); else jbagPush(r.to, r.nm, -r.n, '되돌림', true); (r.keys || []).forEach(k => { try { delete JL.unid[k]; } catch (e) {} }); }
+      poolAdd([r.it.coin ? { coin: [r.n, r.it.coin[1]] } : { name: r.it.name, n: r.n, unid: r.it.unid, vague: r.it.vague }], (r.it.src || [])[0]); });
+    LT.log = LT.log.filter(l => l.g !== g); hoSoon(); return R; };
   const poolPCs = () => navPCs().filter(c => c.get('name') !== ((S.jl || {}).team || '우리무리얌'));
   const hoGet = (k, name, pub, old) => { let ho = LT.ho[k] && getObj('handout', LT.ho[k]); if (!ho) ho = findObjs({ type: 'handout', name })[0] || (old && findObjs({ type: 'handout', name: old })[0]); if (ho && ho.get('name') !== name) ho.set('name', name);
     if (!ho) ho = createObj('handout', { name, inplayerjournals: pub ? 'all' : '', archived: false }); if (ho) LT.ho[k] = ho.id; return ho; };
@@ -132,13 +152,13 @@
       (rows ? `<table style="border:none;background-color:transparent;border-collapse:collapse;width:100%;margin-top:4px;">${rows}</table>` : `<div style="margin-top:4px;color:#777;">비어 있어요.</div>`) +
       (lg ? `<div style="margin-top:6px;font-weight:bold;">최근 나눈 것</div>${lg}` : '') + `</div></div>`; };
   const hoGm = () => { const P = poolPCs(), opts = P.map(c => `${qsafe(c.get('name'))},${c.id}`).join('|');
-    const rows = LT.pool.map(p => `<tr style="border:none;background-color:transparent;"><td style="${TD}white-space:nowrap;">${ltIco(p, 26)}<b>${esc(poolTxt(p))}</b><br><span style="font-size:10px;color:#6b5a3a;">${esc((p.src || []).join(', '))}</span></td><td style="${TD}">` +
+    const rows = LT.pool.map(p => `<tr style="border:none;background-color:transparent;"><td style="${TD}white-space:nowrap;">${ltIco(p, 26)}<b>${esc(poolTxt(p, true))}</b><br><span style="font-size:10px;color:#6b5a3a;">${esc((p.src || []).join(', '))}</span></td><td style="${TD}">` +
       P.map(c => hoPc(c, `!분배 ${p.id} ${c.id}`)).join('') + '<br>' + hoB('기타', `!분배 ${p.id} 기타 ?{누구에게 (NPC 이름 등)|}`, '#555') + ((p.coin || p.n > 1) && P.length ? hoB('일부', `!분배 ${p.id} ?{누구에게|${opts}} ?{몇 개 (돈은 액수)|1}`) : '') +
       hoB('공용', `!분배 ${p.id} 공용`, '#7a6a4a') + hoB('버림', `!분배 ${p.id} 버림`, '#8a3a2a') + `</td></tr>`).join('');
     return `<div style="${HS}"><div style="${HB}"><div style="font-size:15px;font-weight:bold;">전리품 분배 (GM)</div>` +
-      `<div style="font-size:11px;color:#6b5a3a;">얼굴 = 그 PC 가방에 전부 · 기타 = NPC 등 다른 사람에게 · 일부 = 몇 개만 · 공용 = 저널 공용 가방에 · 버림 = 목록에서 빼기 (저널은 도우미 확장이 켜져 있으면 자동)</div>` +
+      `<div style="font-size:11px;color:#6b5a3a;">얼굴 = 그 PC 가방에 전부 · 기타 = NPC 등 다른 사람에게 · 일부 = 몇 개만 · 공용 = 저널 공용 가방에 · 버림 = 목록에서 빼기 · 미확인 물건은 PC에게 미확인으로 (저널은 도우미 확장이 켜져 있으면 자동)</div>` +
       (rows ? `<table style="border:none;background-color:transparent;border-collapse:collapse;width:100%;margin-top:4px;">${rows}</table>` : `<div style="margin-top:4px;color:#777;">나눌 게 없어요.</div>`) +
-      `<div style="margin-top:6px;">${LT.pool.some(p => p.coin) ? hoB('돈 똑같이 나누기', '!분배 돈나눔', '#3d6b3d') : ''}${hoB('채팅으로 나누기…', '!분배 ?{예) 아리아 단검 2, 20 gp / 보린 화살|}')}${LT.log.length ? hoB('최근 기록 지우기', '!분배 기록지움', '#7a6a4a') : ''}</div>` +
+      `<div style="margin-top:6px;">${LT.pool.some(p => p.coin) ? hoB('돈 똑같이 나누기', '!분배 돈나눔', '#3d6b3d') : ''}${hoB('채팅으로 나누기…', '!분배 ?{예) 아리아 단검 2, 20 gp / 보린 화살|}')}${LT.log.length ? hoB('최근 기록 지우기', '!분배 기록지움', '#7a6a4a') : ''}${(() => { const l = LT.ud[LT.ud.length - 1]; if (!l) return ''; const c = LT.ud.filter(r => r.g === l.g).length; return hoB(`되돌리기: ${l.kind === 'drop' ? '버림' : l.to} ← ${l.txt}${c > 1 ? ' 외 ' + (c - 1) : ''}`, '!분배 되돌리기', '#8a3a2a'); })()}</div>` +
       `<div style="font-size:11px;color:#6b5a3a;margin-top:4px;">채팅: !분배 아리아 단검 2, 20 gp / 보린 화살 (개수를 안 쓰면 전부)</div></div></div>`; };
   const hoSync = () => { try { const a = hoGet('pub', '발견', true, '전리품 목록'), b = hoGet('gm', '전리품 분배 (GM)', false); if (a) a.set('notes', hoPub()); if (b) b.set('notes', hoGm()); } catch (e) { log(SCRIPT + ' 전리품 핸드아웃: ' + e); } };
   const hoSoon = () => { clearTimeout(hoT); hoT = setTimeout(hoSync, 1200); };
@@ -146,7 +166,7 @@
   const poolFind = s => { s = String(s || '').trim(); const it = ltItem(s); if (!it) return null;
     if (it.coin) { const p = LT.pool.find(x => x.coin && x.coin[1] === it.coin[1]); return p ? { p, n: it.coin[0] } : null; }
     const cnt = /(\d+)\s*(개|자루|병|발|줌|덩이|조각)?$/.test(s) && it.name !== s ? it.n : 0;
-    const p = LT.pool.find(x => !x.coin && x.name === it.name) || LT.pool.find(x => !x.coin && (x.name.indexOf(it.name) >= 0 || it.name.indexOf(x.name) >= 0)); return p ? { p, n: cnt } : null; };
+    const p = LT.pool.find(x => !x.coin && (x.name === it.name || x.vague === it.name)) || LT.pool.find(x => !x.coin && (x.name.indexOf(it.name) >= 0 || it.name.indexOf(x.name) >= 0)); return p ? { p, n: cnt } : null; };
   const poolText = (msg, txt) => { const P = poolPCs().sort((a, b) => b.get('name').length - a.get('name').length), done = [], miss = [];
     String(txt).split(/\s*(?:\/|;|\n)\s*/).filter(Boolean).forEach(seg => { const ch = P.find(c => seg.indexOf(c.get('name')) === 0) || P.find(c => seg.split(/\s+/)[0] && c.get('name').indexOf(seg.split(/\s+/)[0]) === 0);
       if (!ch) return miss.push(seg); const rest = seg.indexOf(ch.get('name')) === 0 ? seg.slice(ch.get('name').length) : seg.split(/\s+/).slice(1).join(' ');
@@ -184,7 +204,7 @@
       `<div style="margin-top:4px;">${btn('공개', `!루팅 공개 ${e.k}`, LT_C)}${smallBtn('눈에 띄게…', `!루팅 눈길 ${e.k} ?{PL에게 보여 줄 말|${ltHq(e.hint || ltHint(I))}}`)}${smallBtn('더하기…', `!루팅 더함 ${e.k} ?{아이템 (돈은 20 gp · 여럿은 쉼표)|}`)}${smallBtn('넘김', `!루팅 넘김 ${e.k}`)}</div>`, 'padding:5px 10px;')); };
   const ltReveal = async (e, by, quiet) => { if (!e || e.pub) return 0; const I = await ltItems(e); e.pub = e.done = true;
     if (!I.length) return quiet ? 0 : toAll(line('', `${by ? `<b>${esc(by)}</b> · ` : ''}<b>${esc(e.nm)}</b>에게서는 쓸 만한 게 나오지 않았어요.`, '#777'));
-    poolAdd(I.map(it => it.coin ? { coin: it.coin.slice() } : { name: it.name, n: it.n }), e.nm);
+    poolAdd(I.map(ltPoolIt), e.nm);
     sessLog('루팅', `${esc(e.nm)} — ${I.map(it => esc(ltTxt(it))).join(', ')}`);
     if (!quiet) toAll(ltLook()); return I.length; };
   const ltBy = msg => { const mine = navPCs().filter(ch => navMine(ch, msg)); return mine.length === 1 ? mine[0].get('name') : (playerIsGM(msg.playerid) ? '' : (mine[0] ? mine[0].get('name') : String(msg.who || '').replace(/ \(GM\)$/, ''))); };
@@ -209,7 +229,7 @@
   const hidShow = (h, by) => { const R = LT.hid[h.id] || (LT.hid[h.id] = { t: Date.now() }); if (R.pub) return; const H = hidParse(h); R.pub = true; R.took = by || R.by || '';
     h.set('name', String(h.get('name') || '').replace(HID_RE, '주운 물건').replace(/(?:지각|DC)\s*\d+/gi, '').replace(/\s+/g, ' ').trim());
     if (!H.items.length) return toAll(line('', `<b>${esc(xpJ(by || R.by || '누군가', '이', '가'))}</b> 살펴봤지만 빈 자리예요.`, '#777'));
-    poolAdd(H.items.map(it => it.coin ? { coin: it.coin.slice() } : { name: it.name, n: it.n }), '숨긴 물건');
+    poolAdd(H.items.map(ltPoolIt), '숨긴 물건');
     toAll(ltLook()); };
   on('change:graphic', (tok, prev) => { try {
     if (LT.on === false || tok.get('left') === prev.left && tok.get('top') === prev.top) return;
@@ -275,20 +295,28 @@
       const R = LT.hid[h.id]; if (!R || R.pub || !(R.hint || gm)) return toWho(msg, line('', '이미 찾았거나 없는 물건이에요.', '#777')); return hidShow(h, ltBy(msg)); }
     m = c.match(/^!분배(?:\s+([\s\S]*))?$/);
     if (m && gm) { const t = (m[1] || '').trim(), a = t.split(/\s+/);
-      if (!t || a[0] === '목록') { hoSync(); return toGM(line('', `발견 목록: ${LT.pool.map(p => esc(poolTxt(p))).join(', ') || '비어 있음'} ${smallBtn('분배 핸드아웃', `http://journal.roll20.net/handout/${LT.ho.gm}`)}`, LT_C)); }
+      if (!t || a[0] === '목록') { hoSync(); return toGM(line('', `발견 목록: ${LT.pool.map(p => esc(poolTxt(p, true))).join(', ') || '비어 있음'} ${smallBtn('분배 핸드아웃', `http://journal.roll20.net/handout/${LT.ho.gm}`)}`, LT_C)); }
       if (a[0] === '기록지움') { LT.log = []; hoSoon(); return toGM(line('', "'발견' 핸드아웃의 '최근 나눈 것'을 비웠어요.", '#777')); }
-      if (a[0] === '돈나눔') { const P = poolPCs(); if (!P.length) return; const got = {};
-        LT.pool.filter(p => p.coin).slice().forEach(p => { const sh = Math.floor(p.coin[0] / P.length); if (sh > 0) P.forEach(ch => { const x = poolGive(p, ch, sh); if (x) (got[ch.get('name')] = got[ch.get('name')] || []).push(x); }); });
-        const k = Object.keys(got); return toAll(line('', k.length ? `돈을 똑같이 나눴어요<br>${k.map(n => `<b>${esc(n)}</b> ← ${got[n].map(esc).join(', ')}`).join('<br>')}${LT.pool.some(p => p.coin) ? `<br><span style="font-size:11px;">남은 돈은 발견 목록에: ${LT.pool.filter(p => p.coin).map(poolTxt).join(', ')}</span>` : ''}` : '나눌 돈이 모자라요.', LT_C)); }
+      if (a[0] === '되돌리기') { const R = ltUndo(); if (!R) return toGM(line('', '되돌릴 분배가 없어요.', '#777'));
+        return toAll(line('', `↩ 되돌렸어요: ${R.map(r => r.kind === 'drop' ? `(버림) ${esc(r.txt)}` : `${esc(r.to)} ← ${esc(r.txt)}`).join(', ')}<br><span style="font-size:11px;">다시 발견 목록으로</span>`, '#777')); }
+      ltG.g = ++LT.ug;
+      if (a[0] === '돈나눔') { const P = poolPCs(); if (!P.length) return; const RT = { pp: 1000, gp: 100, ep: 50, sp: 10, cp: 1 };
+        const C = LT.pool.filter(p => p.coin), tot = C.reduce((s0, p) => s0 + p.coin[0] * (RT[p.coin[1]] || 1), 0), sh = Math.floor(tot / P.length);
+        if (!(sh > 0)) return toGM(line('', '나눌 돈이 모자라요.', '#777'));
+        const brk = v => [['gp', 100], ['sp', 10], ['cp', 1]].map(([u, r]) => { const q = Math.floor(v / r); v -= q * r; return [q, u]; }).filter(x => x[0] > 0);
+        const src = C.reduce((s0, p) => s0.concat(p.src || []), []).filter((x, i, A) => A.indexOf(x) === i).slice(-4), parts = brk(sh), left = tot - sh * P.length;
+        LT.pool = LT.pool.filter(p => !p.coin);
+        P.forEach(ch => parts.forEach(([q, u]) => { const tmp = { id: 'tmp', coin: [q, u], src }; LT.pool.push(tmp); poolTo(tmp, ch.get('name'), q, 'pc', ch); }));
+        if (left > 0) poolAdd(brk(left).map(x => ({ coin: x })), src[0] || '남은 돈'); hoSoon();
+        return toAll(line('', `돈을 똑같이 나눴어요 · 한 사람에 <b>${parts.map(x => x.join(' ')).join(' ')}</b><br>${P.map(c0 => esc(c0.get('name'))).join(', ')}${left > 0 ? `<br><span style="font-size:11px;">남은 ${brk(left).map(x => x.join(' ')).join(' ')}은 발견 목록에</span>` : ''}`, LT_C)); }
       const p = /^p\d+$/.test(a[0]) && LT.pool.find(x => x.id === a[0]);
       if (/^p\d+$/.test(a[0])) { if (!p) return toGM(line('', '이미 나눴거나 없는 물건이에요.', '#777'));
-        if (a[1] === '공용') { LT.pool = LT.pool.filter(x => x !== p); if (p.coin) jbagPush('공용 가방', poolTxt(p), 1, '전리품', true); else jbagPush('공용 가방', p.name, p.n, '전리품', true);
-          LT.log.unshift({ to: '공용 가방', txt: poolTxt(p), t: Date.now() }); sessLog('분배', `공용 가방 ← ${esc(poolTxt(p))}`); hoSoon(); return toAll(line('', `<b>공용 가방</b> ← ${esc(poolTxt(p))}`, LT_C)); }
-        if (a[1] === '기타') { const nm = a.slice(2).join(' ').trim(); if (!nm) return toGM(line('', '받는 사람 이름을 적어 주세요.', '#777')); const pc = findChar(nm), t = poolTxt(p); LT.pool = LT.pool.filter(x => x !== p);
-          { const who = pc ? pc.get('name') : nm; if (p.coin) jbagPush(who, t, 1, '전리품', true); else jbagPush(who, p.name, p.n, '전리품', true); }   // 저널: PC가 아니면 같은 이름 NPC 소지품으로
-          LT.log.unshift({ to: pc ? pc.get('name') : nm, txt: t, t: Date.now() }); sessLog('분배', `${esc(nm)} ← ${esc(t)}`); hoSoon(); return toAll(line('', `<b>${esc(pc ? pc.get('name') : nm)}</b> ← ${esc(t)}`, LT_C)); }
-        if (a[1] === '버림') { LT.pool = LT.pool.filter(x => x !== p); hoSoon(); return toGM(line('', `${esc(poolTxt(p))} 목록에서 뺐어요 (아무 가방에도 안 넣음).`, '#777')); }
+        if (a[1] === '공용') { const x = poolTo(p, '공용 가방', 0, 'pub'); return x ? toAll(line('', `<b>공용 가방</b> ← ${esc(x)}`, LT_C)) : null; }
+        if (a[1] === '기타') { const nm = a.slice(2).join(' ').trim(); if (!nm) return toGM(line('', '받는 사람 이름을 적어 주세요.', '#777')); const pc = findChar(nm), isPc = !!(pc && (pc.get('controlledby') || '').trim());
+          const who = pc ? pc.get('name') : nm, x = poolTo(p, who, 0, isPc ? 'pc' : 'npc', isPc ? pc : null);   // 저널: PC가 아니면 같은 이름 NPC 소지품으로
+          return x ? toAll(line('', `<b>${esc(who)}</b> ← ${esc(x)}`, LT_C)) : null; }
+        if (a[1] === '버림') { const x = poolTo(p, '버림', 0, 'drop'); return toGM(line('', `${esc(x)} 목록에서 뺐어요 (아무 가방에도 안 넣음). ${smallBtn('되돌리기', '!분배 되돌리기')}`, '#777')); }
         const ch = getObj('character', a[1] || ''); if (!ch) return toGM(line('', '누구에게 줄지 골라 주세요.', '#777'));
-        const x = poolGive(p, ch, +a[2] || 0); if (x) toAll(line('', `<b>${esc(ch.get('name'))}</b> ← ${esc(x)} <span style="font-size:11px;color:${T.muted};">(전리품)</span>`, LT_C)); return; }
+        const x = poolGive(p, ch, +a[2] || 0); if (x) toAll(line('', `<b>${esc(ch.get('name'))}</b> ← ${esc(x)}`, LT_C)); return; }
       return poolText(msg, t); }
   } catch (e) { log(SCRIPT + ' 루팅: ' + e); } });

@@ -3,7 +3,9 @@
 // 표에 없는 요청은 건드리지 않아요.
 importScripts('img/drive-map.js');
 var DRV_CACHE = 'drive-img-v1';
-var DRV_URL = function (id) { return 'https://lh3.googleusercontent.com/d/' + id; };
+// '=d'를 붙이면 드라이브가 다시 압축하지 않은 원본 그대로를 줘요 (형식만 octet-stream이라 아래에서 맞춰 줌).
+var DRV_URL = function (id) { return 'https://lh3.googleusercontent.com/d/' + id + '=d'; };
+var DRV_TYPE = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' };
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -22,8 +24,12 @@ self.addEventListener('fetch', function (e) {
     return c.match(key).then(function (hit) {
       if (hit) return hit;
       return fetch(DRV_URL(id), { mode: 'cors', credentials: 'omit' }).then(function (res) {
-        if (res && res.ok) { c.put(key, res.clone()); return res; }
-        return fetch(r);
+        if (!res || !res.ok || /text\/html/i.test(res.headers.get('content-type') || '')) return fetch(r);
+        var ext = (rel.split('.').pop() || '').toLowerCase();
+        return res.blob().then(function (b) {
+          var out = new Response(b, { status: 200, headers: { 'Content-Type': DRV_TYPE[ext] || 'application/octet-stream', 'Cache-Control': 'max-age=31536000' } });
+          c.put(key, out.clone()); return out;
+        });
       }).catch(function () { return fetch(r); });
     });
   }));

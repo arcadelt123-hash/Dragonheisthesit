@@ -119,7 +119,7 @@
   const poolPCs = () => navPCs().filter(c => c.get('name') !== ((S.jl || {}).team || '우리무리얌'));
   const hoGet = (k, name, pub, old) => { let ho = LT.ho[k] && getObj('handout', LT.ho[k]); if (!ho) ho = findObjs({ type: 'handout', name })[0] || (old && findObjs({ type: 'handout', name: old })[0]); if (ho && ho.get('name') !== name) ho.set('name', name);
     if (!ho) ho = createObj('handout', { name, inplayerjournals: pub ? 'all' : '', archived: false }); if (ho) LT.ho[k] = ho.id; return ho; };
-  const ltLook = () => line('', `자세히 보니, ${LT.ho.pub ? btn('발견', `http://journal.roll20.net/handout/${LT.ho.pub}`, LT_C) : ''}`, LT_C);
+  const ltLook = () => LT.ho.pub ? btn('발견', `http://journal.roll20.net/handout/${LT.ho.pub}`, LT_C) : line('', '발견', LT_C);
   const hoLink = () => { const id = LT.ho.pub; return id ? ` ${smallBtn('발견', `http://journal.roll20.net/handout/${id}`)}` : ''; };
   const HS = 'font-family:Georgia,serif;color:#2b2214;font-size:13px;line-height:1.5;', HB = `padding:6px 10px;border:1px solid #c9b88f;border-left:5px solid ${LT_C};border-radius:4px;background-color:#f6efdd;`;
   const hoB = (label, cmd, bg) => `<a href="${cmd}" style="display:inline-block;margin:1px 2px;padding:0 7px;border:1px solid #8a7a5a;border-radius:3px;background-color:${bg || '#6b5a3a'};text-decoration:none;"><span style="color:#fff;font-size:11px;">${esc(label)}</span></a>`;
@@ -244,7 +244,7 @@
       if (gm && sub === '확인' && /^(켬|끔)$/.test(a[1] || '')) { LT.gm = a[1] === '켬'; return toGM(line('', `숨긴 물건 단서를 GM이 먼저 확인: ${a[1]}`, LT_C)); }
       if (LT.on === false) return gm ? toGM(line('', '몬스터 루팅이 꺼져 있어요. !루팅 켬', '#777')) : null;
       if (sub === '살핌') { const e = E(a[1]); if (!e || e.pub || !e.hint) return toWho(msg, line('', '이미 살펴봤어요.', '#777')); return void ltReveal(e, ltBy(msg)).catch(x => log(SCRIPT + ' 루팅: ' + x)); }
-      if (gm && sub === '공개') { const L = String(a[1] || '').split(',').map(E).filter(Boolean); (async () => { if (L.length === 1) return ltReveal(L[0]); let k = 0; for (const e of L) k += (await ltReveal(e, '', true)) || 0; toAll(k ? ltLook() : line('', '자세히 보니, 쓸 만한 게 없어요.', '#777')); })().catch(x => log(SCRIPT + ' 루팅: ' + x)); return; }
+      if (gm && sub === '공개') { const L = String(a[1] || '').split(',').map(E).filter(Boolean); (async () => { if (L.length === 1) return ltReveal(L[0]); let k = 0; for (const e of L) k += (await ltReveal(e, '', true)) || 0; toAll(k ? ltLook() : line('', '쓸 만한 게 없어요.', '#777')); })().catch(x => log(SCRIPT + ' 루팅: ' + x)); return; }
       if (gm && sub === '눈길') { const e = E(a[1]); if (!e || e.pub) return; return void ltItems(e).then(I => { e.hint = a.slice(2).join(' ').replace(/，/g, ',').trim() || ltHint(I);
         toAll(line('', `<span style="font-size:11px;color:${T.muted};">쓰러진 ${esc(e.nm)} 쪽</span> · ${esc(e.hint)} ${btn('살펴보기', `!루팅 살핌 ${e.k}`, LT_C)}`, LT_C)); }).catch(x => log(SCRIPT + ' 루팅: ' + x)); }
       if (gm && sub === '열기') { const e = E(a[1]); if (!e) return toGM(line('', '오래됐거나 없는 몸이에요.', '#777')); return void ltItems(e).then(() => toGM(ltBox(e))).catch(x => log(SCRIPT + ' 루팅: ' + x)); }

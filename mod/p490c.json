@@ -1,0 +1,1 @@
+[["if (n2.join('|') !== o.act.map(x => x.name).join('|')) return { ch, unstable: true }; }", "if (!o.act.length || n2.join('|') !== o.act.map(x => x.name).join('|')) return { ch, unstable: true }; }"]]
